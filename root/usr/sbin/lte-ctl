@@ -1,0 +1,86 @@
+#!/bin/sh
+# lte-ctl on|off|apply|status
+D=/dev/cdc-wdm0
+T=/dev/ttyUSB2
+S=/tmp/lte.message
+msg() { echo "$1" > $S; logger -t lte "$1"; }
+waitdev() {
+  i=0
+  while [ ! -e $D ] && [ $i -lt "$1" ]; do sleep 1; i=$((i+1)); done
+  [ -e $D ]
+}
+at() { sms_tool -d $T at "$1" 2>/dev/null | tr -d '\r'; }
+radio() { mbimcli -d $D -p --set-radio-state="$1" >/dev/null 2>&1; }
+sim() {
+  mbimcli -d $D -p --query-subscriber-ready-status 2>/dev/null |
+    sed -n "s/.*Ready state: '\(.*\)'.*/\1/p"
+}
+
+case "$1" in
+on|off)
+  [ "$1" = on ] && V=1 || V=0
+  uci set lte.main.enabled=$V
+  uci commit lte
+  /etc/init.d/lte restart 2>/dev/null
+  ;;
+apply)
+  if [ "$(uci -q get lte.main.enabled)" != 1 ]; then
+    ifdown lte 2>/dev/null
+    waitdev 30 || { msg "Modem absent"; exit 0; }
+    sleep 2
+    radio off && msg "4G eteinte" || msg "Radio non coupee"
+    exit 0
+  fi
+  msg "Demarrage du modem"
+  waitdev 60 || { msg "Modem absent"; exit 1; }
+  n=0
+  while [ $n -lt 6 ]; do
+    qmicli -d $D -p --device-open-mbim \
+      --dms-set-fcc-authentication >/dev/null 2>&1
+    radio on && break
+    n=$((n+1)); sleep 5
+  done
+  [ $n -lt 6 ] || { msg "La radio ne s'allume pas"; exit 1; }
+  n=0
+  while [ $n -lt 15 ]; do
+    R=$(sim)
+    case "$R" in
+      initialized) break ;;
+      device-locked) msg "Code PIN demande par la SIM"; exit 1 ;;
+    esac
+    n=$((n+1)); sleep 2
+  done
+  [ "$R" = initialized ] || { msg "Pas de carte SIM detectee"; exit 1; }
+  msg "Connexion demandee"
+  ifup lte
+  ;;
+status)
+  . /usr/share/libubox/jshn.sh
+  UP=0; IP=; MODEM=0; MODE=; OP=; SIG=
+  [ -e $D ] && MODEM=1
+  J=$(ubus call network.interface.lte_4 status 2>/dev/null)
+  if [ -n "$J" ]; then
+    json_load "$J"
+    json_get_var UP up
+    json_select ipv4-address 2>/dev/null && json_select 1 2>/dev/null &&
+      json_get_var IP address
+  fi
+  if [ -e $T ]; then
+    G=$(at 'AT!GSTATUS?')
+    MODE=$(echo "$G" | sed -n 's/.*Mode: *\([A-Z ]*[A-Z]\) *$/\1/p' | head -1)
+    SIG=$(echo "$G" | sed -n 's/.*PCC RxM RSRP: *\(-[0-9]*\).*/\1/p')
+    OP=$(at 'AT+COPS?' | sed -n 's/.*"\(.*\)".*/\1/p')
+  fi
+  json_init
+  json_add_int enabled "$(uci -q get lte.main.enabled || echo 0)"
+  json_add_int modem "$MODEM"
+  json_add_string radio "$MODE"
+  json_add_int up "${UP:-0}"
+  json_add_string ip "$IP"
+  json_add_string operateur "$OP"
+  json_add_string rsrp "$SIG"
+  json_add_string message "$(cat $S 2>/dev/null)"
+  json_dump
+  ;;
+*) echo "lte-ctl on|off|apply|status"; exit 1 ;;
+esac

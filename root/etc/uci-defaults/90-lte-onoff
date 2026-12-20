@@ -1,0 +1,38 @@
+#!/bin/sh
+[ -f /etc/config/lte ] || cat > /etc/config/lte <<'FIN_LTE'
+config lte 'main'
+    option enabled '0'
+FIN_LTE
+
+uci -q get network.lte >/dev/null || uci set network.lte=interface
+uci set network.lte.proto='mbim'
+uci set network.lte.device='/dev/cdc-wdm0'
+uci set network.lte.auto='0'
+uci set network.lte.metric='50'
+uci set network.lte.pdptype='ipv4'
+uci set network.lte.ipv6='0'
+uci -q get network.lte.apn >/dev/null || uci set network.lte.apn='orange.fr'
+uci commit network
+
+# Pare-feu : rien n'entre depuis la 4G ; LAN et reseau WAN peuvent sortir
+uci set firewall.lte=zone
+uci set firewall.lte.name='lte'
+uci set firewall.lte.network='lte'
+uci set firewall.lte.input='REJECT'
+uci set firewall.lte.output='ACCEPT'
+uci set firewall.lte.forward='REJECT'
+uci set firewall.lte.masq='1'
+uci set firewall.lte.mtu_fix='1'
+for z in lan sec; do
+  uci set firewall.${z}_lte=forwarding
+  uci set firewall.${z}_lte.src="$z"
+  uci set firewall.${z}_lte.dest='lte'
+done
+uci commit firewall
+
+if [ -f /etc/config/modemband ]; then
+  uci set modemband.@modemband[0].iface='lte'
+  uci commit modemband
+fi
+
+exit 0

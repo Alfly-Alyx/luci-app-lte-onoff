@@ -1,0 +1,5 @@
+#!/bin/sh
+[ "$ACTION" = add ] || exit 0
+case "$DEVNAME" in *cdc-wdm*) ;; *) exit 0 ;; esac
+[ -e /tmp/lte.message ] && /etc/init.d/lte restart
+exit 0

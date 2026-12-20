@@ -1,0 +1,11 @@
+{
+  "admin/modem": {
+    "title": "Modem", "order": 30,
+    "action": { "type": "firstchild", "recurse": true }
+  },
+  "admin/modem/lte": {
+    "title": "4G marche / arret", "order": 1,
+    "action": { "type": "view", "path": "lte/main" },
+    "depends": { "acl": [ "lte" ] }
+  }
+}
