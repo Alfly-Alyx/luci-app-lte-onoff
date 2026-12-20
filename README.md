@@ -39,6 +39,18 @@ qmicli -d /dev/cdc-wdm0 -p --device-open-mbim --dms-swi-set-usb-composition=8
 apk add --allow-untrusted /tmp/luci-app-lte-onoff-1.0.0-r1.apk
 ```
 
+**Installation avec mises à jour dans LuCI** (Système > Logiciels) :
+
+```sh
+R=https://github.com/Alfly-Alyx/luci-app-lte-onoff
+wget -O /etc/apk/keys/alfly-alyx.pem \
+  https://raw.githubusercontent.com/Alfly-Alyx/luci-app-lte-onoff/main/alfly-alyx.pem
+echo "$R/releases/latest/download/packages.adb" \
+  >> /etc/apk/repositories.d/customfeeds.list
+apk update
+apk add luci-app-lte-onoff
+```
+
 **En ligne de commande :** `lte-ctl on`, `lte-ctl off`, `lte-ctl status`.
 
 **État des essais :** sur un Banana Pi BPI-R3 (OpenWrt 25.12.4 et 25.12.6) avec
@@ -72,6 +84,9 @@ removes the interface, the zone and the setting.
 (`/dev/ttyUSB2`). If it is in "MBIM only" mode, run the `qmicli` command above.
 
 **Install:** `apk add --allow-untrusted /tmp/luci-app-lte-onoff-1.0.0-r1.apk`
+
+**Install with updates shown in LuCI** (System > Software): run the block
+above under "Installation avec mises à jour dans LuCI".
 
 **Command line:** `lte-ctl on`, `lte-ctl off`, `lte-ctl status`.
 
