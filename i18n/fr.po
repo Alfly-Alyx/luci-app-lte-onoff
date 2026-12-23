@@ -1,0 +1,117 @@
+# po2lmo i18n/fr.po root/usr/lib/lua/luci/i18n/lte-onoff.fr.lmo
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "4G on/off"
+msgstr "4G marche / arrêt"
+
+msgid "Connected, address %s"
+msgstr "Connectée, adresse %s"
+
+msgid "Not connected"
+msgstr "Non connectée"
+
+msgid "Present"
+msgstr "Présent"
+
+msgid "Absent"
+msgstr "Absent"
+
+msgid "Radio on"
+msgstr "Allumée"
+
+msgid "Radio off"
+msgstr "Éteinte"
+
+msgid "Setting"
+msgstr "Réglage"
+
+msgid "Connection"
+msgstr "Connexion"
+
+msgid "Modem"
+msgstr "Modem"
+
+msgid "Radio"
+msgstr "Radio"
+
+msgid "Operator"
+msgstr "Opérateur"
+
+msgid "Signal"
+msgstr "Signal"
+
+msgid "Last message"
+msgstr "Dernier message"
+
+msgid "Operator APN"
+msgstr "APN de l'opérateur"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Modem not found"
+msgstr "Modem absent"
+
+msgid "4G is off"
+msgstr "4G éteinte"
+
+msgid "Radio could not be switched off"
+msgstr "Radio non coupée"
+
+msgid "Starting the modem"
+msgstr "Démarrage du modem"
+
+msgid "The radio does not switch on"
+msgstr "La radio ne s'allume pas"
+
+msgid "The SIM card asks for its PIN"
+msgstr "Code PIN demandé par la SIM"
+
+msgid "No SIM card detected"
+msgstr "Pas de carte SIM détectée"
+
+msgid "Connection requested"
+msgstr "Connexion demandée"
+
+msgid "waiting"
+msgstr "En attente : la box fonctionne"
+
+msgid "box back, stopping 4G"
+msgstr "Box revenue, arrêt de la 4G"
+
+msgid "box lost, starting 4G"
+msgstr "Box perdue, démarrage de la 4G"
+
+msgid "box lost, no 4G"
+msgstr "Box perdue, 4G indisponible"
+
+msgid "4G for both networks"
+msgstr "4G active pour les deux réseaux"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "On"
+msgstr "On"
+
+msgid "Off"
+msgstr "Off"
+
+msgid "Backup"
+msgstr "Secours"
+
+msgid "Auto: 4G starts only when the main router is lost"
+msgstr "Auto : la 4G démarre seulement si la box disparaît"
+
+msgid "On: 4G always connected, the main router keeps priority"
+msgstr "On : 4G toujours connectée, la box reste prioritaire"
+
+msgid "Off: 4G stays off, even after a reboot"
+msgstr "Off : 4G coupée, même après un redémarrage"
+
+msgid "In Auto and On, both networks switch to 4G when the main router is gone, and go back to it when it returns."
+msgstr "En Auto et en On, les deux réseaux passent par la 4G quand la box n'est plus là, et reviennent sur la box à son retour."

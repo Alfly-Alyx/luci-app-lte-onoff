@@ -23,6 +23,12 @@ uci set firewall.lte.output='ACCEPT'
 uci set firewall.lte.forward='REJECT'
 uci set firewall.lte.masq='1'
 uci set firewall.lte.mtu_fix='1'
+# lte_lan : adresse du routeur principal, reprise pendant le secours
+z=$(uci show firewall | sed -n "s/^firewall\.\(.*\)\.name='lan'$/\1/p" | head -n1)
+[ -n "$z" ] && {
+  uci -q del_list firewall.$z.network='lte_lan'
+  uci add_list firewall.$z.network='lte_lan'
+}
 for z in lan sec; do
   uci set firewall.${z}_lte=forwarding
   uci set firewall.${z}_lte.src="$z"
@@ -34,5 +40,17 @@ if [ -f /etc/config/modemband ]; then
   uci set modemband.@modemband[0].iface='lte'
   uci commit modemband
 fi
+
+# Declare le francais a LuCI (langue automatique selon le navigateur)
+if uci -q get luci.languages >/dev/null; then
+  uci -q get luci.languages.fr >/dev/null || {
+    uci set luci.languages.fr='Français (French)'
+    uci commit luci
+  }
+fi
+
+# Une mise a jour n'active pas seule les nouveaux services
+/etc/init.d/lte enable
+/etc/init.d/lte-backup enable
 
 exit 0

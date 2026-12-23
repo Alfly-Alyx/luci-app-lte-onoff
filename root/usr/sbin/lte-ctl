@@ -1,5 +1,5 @@
 #!/bin/sh
-# lte-ctl on|off|apply|status
+# lte-ctl on|off|auto|apply|status
 D=/dev/cdc-wdm0
 T=/dev/ttyUSB2
 S=/tmp/lte.message
@@ -17,22 +17,31 @@ sim() {
 }
 
 case "$1" in
-on|off)
-  [ "$1" = on ] && V=1 || V=0
-  uci set lte.main.enabled=$V
+on|off|auto)
+  # on: always connected; auto: connected only when the main router is lost
+  case "$1" in on) E=1; B=1 ;; auto) E=0; B=1 ;; off) E=0; B=0 ;; esac
+  uci set lte.main.enabled=$E
+  uci set lte.main.backup=$B
   uci commit lte
+  if [ $B = 1 ]; then
+    /etc/init.d/lte-backup start 2>/dev/null
+  else
+    rm -f /tmp/lte.backup
+    /etc/init.d/lte-backup stop 2>/dev/null
+  fi
   /etc/init.d/lte restart 2>/dev/null
   ;;
 apply)
-  if [ "$(uci -q get lte.main.enabled)" != 1 ]; then
+  # 4G is wanted when switched ON, or when the backup service asks for it
+  if [ "$(uci -q get lte.main.enabled)" != 1 ] && [ ! -e /tmp/lte.backup ]; then
     ifdown lte 2>/dev/null
-    waitdev 30 || { msg "Modem absent"; exit 0; }
+    waitdev 30 || { msg "Modem not found"; exit 0; }
     sleep 2
-    radio off && msg "4G eteinte" || msg "Radio non coupee"
+    radio off && msg "4G is off" || msg "Radio could not be switched off"
     exit 0
   fi
-  msg "Demarrage du modem"
-  waitdev 60 || { msg "Modem absent"; exit 1; }
+  msg "Starting the modem"
+  waitdev 60 || { msg "Modem not found"; exit 1; }
   n=0
   while [ $n -lt 6 ]; do
     qmicli -d $D -p --device-open-mbim \
@@ -40,18 +49,18 @@ apply)
     radio on && break
     n=$((n+1)); sleep 5
   done
-  [ $n -lt 6 ] || { msg "La radio ne s'allume pas"; exit 1; }
+  [ $n -lt 6 ] || { msg "The radio does not switch on"; exit 1; }
   n=0
   while [ $n -lt 15 ]; do
     R=$(sim)
     case "$R" in
       initialized) break ;;
-      device-locked) msg "Code PIN demande par la SIM"; exit 1 ;;
+      device-locked) msg "The SIM card asks for its PIN"; exit 1 ;;
     esac
     n=$((n+1)); sleep 2
   done
-  [ "$R" = initialized ] || { msg "Pas de carte SIM detectee"; exit 1; }
-  msg "Connexion demandee"
+  [ "$R" = initialized ] || { msg "No SIM card detected"; exit 1; }
+  msg "Connection requested"
   ifup lte
   ;;
 status)
@@ -73,6 +82,8 @@ status)
   fi
   json_init
   json_add_int enabled "$(uci -q get lte.main.enabled || echo 0)"
+  json_add_int backup "$(uci -q get lte.main.backup || echo 0)"
+  json_add_string backup_state "$(cat /tmp/lte.backup.state 2>/dev/null)"
   json_add_int modem "$MODEM"
   json_add_string radio "$MODE"
   json_add_int up "${UP:-0}"
@@ -82,5 +93,5 @@ status)
   json_add_string message "$(cat $S 2>/dev/null)"
   json_dump
   ;;
-*) echo "lte-ctl on|off|apply|status"; exit 1 ;;
+*) echo "lte-ctl on|off|auto|apply|status"; exit 1 ;;
 esac

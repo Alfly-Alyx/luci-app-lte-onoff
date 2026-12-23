@@ -1,0 +1,121 @@
+#!/bin/sh
+# lte-backup: brings 4G up when the main router is gone (off or unplugged),
+# and takes it down as soon as it is back. A main router that is present but
+# offline does not start 4G.
+# Meanwhile this router takes over the main router's address and DHCP, so that
+# the devices of the main network keep working unchanged.
+. /usr/share/libubox/jshn.sh
+LANIF=lan; DEV=br-lan
+PERIOD=10; NDOWN=3; RETRY=120
+FLAG=/tmp/lte.backup; ST=/tmp/lte.backup.state
+active=0; hold=0; bad=0; last=0
+
+log() { logger -t lte-backup "$1"; }
+state() { [ "$(cat $ST 2>/dev/null)" = "$1" ] || { echo "$1" > $ST; log "$1"; }; }
+now() { cut -d. -f1 /proc/uptime; }
+# true if another machine answers for the main router's address
+box_here() {
+  [ -n "$GW" ] || return 0 # address not known yet: do nothing
+  ! arping -D -q -c 2 -w 2 -I $DEV "$GW" 2>/dev/null
+}
+learn() { # remember the main router's address while it works
+  local g m
+  g=$(ifstatus $LANIF | jsonfilter -e '@.route[@.target="0.0.0.0"].nexthop' | head -n1)
+  m=$(ifstatus $LANIF | jsonfilter -e '@["ipv4-address"][0].mask')
+  [ -n "$g" ] && [ -n "$m" ] && [ "$g" != 0.0.0.0 ] || return
+  [ "$g/$m" = "$(uci -q get lte.main.gateway)" ] && return
+  uci set lte.main.gateway="$g/$m"; uci commit lte
+}
+lte_up() { [ "$(ifstatus lte_4 2>/dev/null | jsonfilter -e '@.up')" = true ]; }
+routes() {
+  local d g
+  d=$(ifstatus lte_4 | jsonfilter -e '@.l3_device')
+  g=$(ifstatus lte_4 | jsonfilter -e '@.route[@.target="0.0.0.0"].nexthop' | head -n1)
+  [ "$g" = 0.0.0.0 ] && g=
+  ip route replace 0.0.0.0/1 ${g:+via $g} dev "$d" onlink 2>/dev/null ||
+    ip route replace 0.0.0.0/1 dev "$d"
+  ip route replace 128.0.0.0/1 ${g:+via $g} dev "$d" onlink 2>/dev/null ||
+    ip route replace 128.0.0.0/1 dev "$d"
+}
+unroutes() { ip route del 0.0.0.0/1 2>/dev/null; ip route del 128.0.0.0/1 2>/dev/null; }
+dhcp_on() {
+  [ "$(uci -q get dhcp.$LANIF.ignore)" = 1 ] || return
+  uci set lte.main.dhcp_taken=1; uci commit lte
+  uci set dhcp.$LANIF.ignore=0
+  uci set dhcp.lte_lan=dhcp
+  uci set dhcp.lte_lan.interface=lte_lan
+  uci set dhcp.lte_lan.start=100
+  uci set dhcp.lte_lan.limit=150
+  uci set dhcp.lte_lan.leasetime=10m
+  uci set dhcp.lte_lan.force=1
+  uci -q delete dhcp.lte_lan.dhcp_option
+  uci add_list dhcp.lte_lan.dhcp_option="3,$GW"
+  uci add_list dhcp.lte_lan.dhcp_option="6,$GW"
+  uci commit dhcp
+  /etc/init.d/dnsmasq restart
+}
+dhcp_off() {
+  [ "$(uci -q get lte.main.dhcp_taken)" = 1 ] || return
+  uci set dhcp.$LANIF.ignore=1; uci -q delete dhcp.lte_lan; uci commit dhcp
+  uci -q delete lte.main.dhcp_taken; uci commit lte
+  /etc/init.d/dnsmasq restart
+}
+take() {
+  json_init
+  json_add_string name lte_lan
+  json_add_string proto static
+  json_add_string device $DEV
+  json_add_array ipaddr; json_add_string '' "$GW/$MASK"; json_close_array
+  ubus call network add_dynamic "$(json_dump)" || return
+  sleep 2
+  dhcp_on
+  arping -U -q -c 3 -I $DEV "$GW" 2>/dev/null
+  hold=1
+}
+release() {
+  ubus call network.interface.lte_lan remove 2>/dev/null
+  ip addr del "$GW/$MASK" dev $DEV 2>/dev/null
+  dhcp_off
+  hold=0
+}
+stop_all() {
+  [ $hold = 1 ] && release
+  unroutes
+  if [ -e $FLAG ]; then rm -f $FLAG; /usr/sbin/lte-ctl apply; fi
+  active=0
+}
+
+P=$(uci -q get lte.main.gateway); GW=${P%/*}; MASK=${P#*/}
+ubus call network.interface.lte_lan remove 2>/dev/null
+rm -f $FLAG; dhcp_off
+trap 'stop_all; rm -f $ST; exit 0' TERM INT
+state waiting
+while :; do
+  if [ $hold = 0 ]; then
+    d=$(ifstatus $LANIF | jsonfilter -e '@.l3_device') # br-lan, or br-lan.N with VLANs
+    [ -n "$d" ] && DEV=$d
+    learn
+    P=$(uci -q get lte.main.gateway); GW=${P%/*}; MASK=${P#*/}
+  fi
+  if box_here; then
+    bad=0
+    if [ $active = 1 ]; then
+      state "box back, stopping 4G"; stop_all; state waiting
+    fi
+  else
+    bad=$((bad + 1))
+    if [ $active = 0 ] && [ $bad -ge $NDOWN ]; then
+      active=1; touch $FLAG; last=$(now)
+      state "box lost, starting 4G"
+      take # at once: devices keep reaching this router even without 4G
+      /usr/sbin/lte-ctl apply
+    fi
+    [ $active = 1 ] && [ $hold = 0 ] && take
+    if [ $active = 1 ] && lte_up; then
+      routes; state "4G for both networks"
+    elif [ $active = 1 ] && [ $(($(now) - last)) -ge $RETRY ]; then
+      last=$(now); state "box lost, no 4G"; /usr/sbin/lte-ctl apply
+    fi
+  fi
+  sleep $PERIOD & wait $!
+done

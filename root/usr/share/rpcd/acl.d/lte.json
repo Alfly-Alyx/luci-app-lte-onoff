@@ -1,6 +1,6 @@
 {
   "lte": {
-    "description": "4G marche / arret",
+    "description": "4G on/off",
     "read": {
       "file": { "/usr/sbin/lte-ctl status": [ "exec" ] },
       "uci": [ "network", "lte" ]
@@ -8,7 +8,8 @@
     "write": {
       "file": {
         "/usr/sbin/lte-ctl on": [ "exec" ],
-        "/usr/sbin/lte-ctl off": [ "exec" ]
+        "/usr/sbin/lte-ctl off": [ "exec" ],
+        "/usr/sbin/lte-ctl auto": [ "exec" ]
       },
       "uci": [ "network" ]
     }
